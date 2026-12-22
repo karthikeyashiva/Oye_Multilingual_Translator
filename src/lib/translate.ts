@@ -22,27 +22,54 @@ export async function translateText(
     q: trimmed,
   });
 
-  const response = await fetch(`${TRANSLATE_URL}?${params}`);
-  if (!response.ok) {
-    throw new Error(`Translation request failed (${response.status}). Please try again.`);
-  }
+  try {
+    const response = await fetch(`${TRANSLATE_URL}?${params}`);
+    if (!response.ok) throw new Error(`Google Translate returned ${response.status}`);
 
-  const data = await response.json();
-
-  let translatedText = '';
-  if (Array.isArray(data[0])) {
-    for (const chunk of data[0]) {
-      if (chunk && typeof chunk[0] === 'string') translatedText += chunk[0];
+    const data = await response.json();
+    let translatedText = '';
+    if (Array.isArray(data[0])) {
+      for (const chunk of data[0]) {
+        if (chunk && typeof chunk[0] === 'string') translatedText += chunk[0];
+      }
     }
+
+    const detectedSource = (data[2] as string) || source;
+    if (translatedText) {
+      return { translatedText, detectedSource };
+    }
+  } catch {
+    // Try the fallback endpoint below.
   }
 
-  const detectedSource = (data[2] as string) || source;
+  const fallbackSource = source === 'auto' ? 'en' : source;
+  const fallbackUrl =
+    'https://api.mymemory.translated.net/get?' +
+    new URLSearchParams({
+      q: trimmed,
+      langpair: `${fallbackSource}|${target}`,
+    });
 
-  if (!translatedText) {
+  const fallbackResponse = await fetch(fallbackUrl);
+  if (!fallbackResponse.ok) {
+    throw new Error(`Translation request failed (${fallbackResponse.status}). Please try again.`);
+  }
+
+  const fallbackData = await fallbackResponse.json();
+  const fallbackText =
+    fallbackData?.responseData &&
+    typeof fallbackData.responseData.translatedText === 'string'
+      ? fallbackData.responseData.translatedText.trim()
+      : '';
+
+  if (!fallbackText) {
     throw new Error('No translation was returned. Please try again.');
   }
 
-  return { translatedText, detectedSource };
+  return {
+    translatedText: fallbackText,
+    detectedSource: source === 'auto' ? fallbackSource : source,
+  };
 }
 
 export async function translateToMany(

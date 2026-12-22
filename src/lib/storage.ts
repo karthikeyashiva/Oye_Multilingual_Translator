@@ -71,6 +71,15 @@ export function getFavourites(): FavouriteItem[] {
 
 export function addFavourite(item: Omit<FavouriteItem, 'id' | 'timestamp'>): FavouriteItem {
   const favourites = getFavourites();
+  const existing = favourites.find(
+    (f) =>
+      f.originalText === item.originalText &&
+      f.translatedText === item.translatedText &&
+      f.sourceLang === item.sourceLang &&
+      f.targetLang === item.targetLang
+  );
+  if (existing) return existing;
+
   const newItem: FavouriteItem = {
     ...item,
     id: generateId(),
@@ -82,12 +91,27 @@ export function addFavourite(item: Omit<FavouriteItem, 'id' | 'timestamp'>): Fav
 }
 
 export function removeFavourite(id: string): void {
-  const favourites = getFavourites().filter((f) => f.id !== id);
-  write(KEYS.favourites, favourites);
+  const favourites = getFavourites();
+  const removed = favourites.find((f) => f.id === id);
+  const nextFavourites = favourites.filter((f) => f.id !== id);
+  write(KEYS.favourites, nextFavourites);
+
+  if (removed) {
+    const history = getHistory().map((item) =>
+      item.originalText === removed.originalText &&
+      item.translatedText === removed.translatedText &&
+      item.targetLang === removed.targetLang
+        ? { ...item, favourite: false }
+        : item
+    );
+    write(KEYS.history, history);
+  }
 }
 
 export function clearFavourites(): void {
   write(KEYS.favourites, []);
+  const history = getHistory().map((item) => ({ ...item, favourite: false }));
+  write(KEYS.history, history);
 }
 
 // ---- Conversations ----

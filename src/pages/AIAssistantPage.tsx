@@ -27,6 +27,7 @@ import { useSpeechRecognition } from '@/lib/speech';
 import { extractTextFromImage } from '@/lib/ocr';
 import { extractTextFromFile } from '@/lib/document';
 import { useSettings } from '@/context/SettingsContext';
+import { getSpeechCode } from '@/lib/languages';
 import type { AIChatMessage, AIAttachment } from '@/lib/types';
 
 const CONTEXT = 'The user is using a multilingual translator app called oye!. They may ask about translations, grammar, language learning, or request help understanding uploaded images, audio recordings, or PDF documents.';
@@ -202,9 +203,7 @@ export function AIAssistantPage() {
       showToast('error', 'Voice input is not supported in this browser.');
       return;
     }
-    const langCode = settings.defaultTargetLang
-      ? settings.defaultTargetLang + '-IN'
-      : 'en-US';
+    const langCode = getSpeechCode(settings.defaultTargetLang || 'en');
     startRecognition(langCode, (result) => {
       if (result.isFinal) {
         setInput((prev) => (prev + ' ' + result.transcript).trim());
@@ -249,11 +248,7 @@ export function AIAssistantPage() {
       }
     }
     if (att.type === 'audio') {
-      setFileProcessStatus('Transcribing audio...');
-      // Audio transcription via the Web Speech API is not possible from a file
-      // directly. We inform the user that transcription of uploaded audio
-      // requires a server-side service. The AI can still answer questions
-      // about the audio based on its filename and the user's description.
+      setFileProcessStatus('Preparing audio for transcription...');
       return '';
     }
     return '';
@@ -263,7 +258,7 @@ export function AIAssistantPage() {
     const trimmed = (input + (interimTranscript ? ' ' + interimTranscript : '')).trim();
     if ((!trimmed && !attachment) || loading) return;
 
-    let finalContent = trimmed || (attachment ? 'Please analyze this file.' : '');
+    const finalContent = trimmed || (attachment ? 'Please analyze this file.' : '');
     let finalAttachment = attachment;
 
     // Extract text from the attachment before sending
@@ -272,9 +267,6 @@ export function AIAssistantPage() {
       try {
         const extracted = await extractAttachmentText(attachment);
         finalAttachment = { ...attachment, extractedText: extracted };
-        if (attachment.type === 'audio' && !extracted) {
-          finalContent += '\n\nNote: The audio file could not be transcribed automatically. Please answer based on my question and the filename.';
-        }
       } catch {
         // Continue without extracted text
       } finally {
@@ -319,7 +311,13 @@ export function AIAssistantPage() {
   };
 
   const handleClear = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
     setMessages([]);
+    setAttachment(null);
+    setInput('');
+    setInterimTranscript('');
     showToast('info', 'Conversation cleared.');
   };
 
@@ -361,7 +359,7 @@ export function AIAssistantPage() {
 
   const canSend = (input.trim() || interimTranscript.trim() || attachment) && !loading && !processingFile;
   const showRecorder =
-    recorder.status !== 'idle' && recorder.status !== 'stopped';
+    recorder.status !== 'idle';
 
   return (
     <div className="mx-auto max-w-3xl">

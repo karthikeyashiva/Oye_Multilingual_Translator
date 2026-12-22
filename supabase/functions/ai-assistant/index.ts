@@ -33,6 +33,9 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const messages = Array.isArray(body?.messages) ? body.messages : [];
     const context = typeof body?.context === 'string' ? body.context : '';
+    const attachment = body?.attachment && typeof body.attachment === 'object'
+      ? body.attachment
+      : null;
 
     if (messages.length === 0) {
       return new Response(
@@ -46,6 +49,27 @@ Deno.serve(async (req) => {
       : SYSTEM_PROMPT;
 
     const openAiKey = Deno.env.get('OPENAI_API_KEY') || '';
+
+    if (attachment?.type === 'audio' && openAiKey) {
+      try {
+        const transcription = await transcribeAudio(attachment, openAiKey);
+        if (transcription) {
+          const lastIndex = messages.length - 1;
+          if (lastIndex >= 0) {
+            messages[lastIndex].content +=
+              `\n\n[Transcription of attached audio (${attachment.name}):]\n"""${transcription}"""`;
+          }
+        }
+      } catch (err) {
+        console.error('Audio transcription failed:', err);
+      }
+    } else if (attachment?.type === 'audio') {
+      const lastIndex = messages.length - 1;
+      if (lastIndex >= 0) {
+        messages[lastIndex].content +=
+          '\n\nNote: Audio transcription is unavailable because OPENAI_API_KEY is not configured. Do not claim that you heard or transcribed the audio.';
+      }
+    }
 
     // If an OpenAI key is configured, prefer it for higher quality + vision.
     if (openAiKey) {
@@ -80,18 +104,23 @@ async function callPollinations(
   messages: { role: string; content: string }[],
   systemPrompt: string
 ): Promise<string> {
-  const payload = {
-    messages: [{ role: 'system', content: systemPrompt }, ...messages],
-    model: 'openai',
-    temperature: 0.7,
-    private: true,
-    referrer: 'oye-translator',
-  };
+  const prompt = [
+    systemPrompt,
+    ...messages.map((message) =>
+      `${message.role === 'assistant' ? 'Assistant' : 'User'}: ${message.content}`
+    ),
+  ].join('\n\n');
 
-  const response = await fetch('https://text.pollinations.ai/openai', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+  const url = new URL(
+    `https://text.pollinations.ai/${encodeURIComponent(prompt.slice(0, 12000))}`
+  );
+  url.searchParams.set('model', 'openai-fast');
+
+  const pollinationsKey = Deno.env.get('POLLINATIONS_API_KEY') || '';
+  const response = await fetch(url.toString(), {
+    headers: pollinationsKey
+      ? { Authorization: `Bearer ${pollinationsKey}` }
+      : undefined,
   });
 
   if (response.status === 429 || response.status === 402) {
@@ -102,11 +131,21 @@ async function callPollinations(
     throw new Error(`AI service error (${response.status}). Please try again.`);
   }
 
-  const data = await response.json().catch(() => null);
+  const text = await response.text().catch(() => '');
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+
+  const json = data as
+    | { choices?: { message?: { content?: unknown } }[]; content?: unknown }
+    | null;
   const content =
-    data?.choices?.[0]?.message?.content ??
-    data?.content ??
-    (typeof data === 'string' ? data : '');
+    json?.choices?.[0]?.message?.content ??
+    json?.content ??
+    (text.startsWith('{') ? '' : text);
 
   if (!content || typeof content !== 'string') {
     throw new Error('The AI service did not return a response. Please try again.');
@@ -144,4 +183,45 @@ async function callOpenAI(
     throw new Error('OpenAI returned an empty response.');
   }
   return content.trim();
+}
+
+async function transcribeAudio(
+  attachment: { name: string; dataUrl: string; mimeType?: string },
+  apiKey: string
+): Promise<string> {
+  const match = /^data:([^;,]+)?(?:;[^,]*)?,(.+)$/s.exec(attachment.dataUrl || '');
+  if (!match) throw new Error('Invalid audio attachment.');
+
+  const mimeType = match[1] || attachment.mimeType || 'audio/webm';
+  const bytes = Uint8Array.from(atob(match[2]), (character) => character.charCodeAt(0));
+  const extension = mimeType.includes('ogg')
+    ? 'ogg'
+    : mimeType.includes('mpeg') || mimeType.includes('mp3')
+      ? 'mp3'
+      : mimeType.includes('mp4')
+        ? 'mp4'
+        : mimeType.includes('wav')
+          ? 'wav'
+          : 'webm';
+
+  const form = new FormData();
+  form.append(
+    'file',
+    new Blob([bytes], { type: mimeType }),
+    attachment.name || `audio.${extension}`
+  );
+  form.append('model', 'whisper-1');
+
+  const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: form,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Audio transcription error (${response.status}).`);
+  }
+
+  const data = await response.json();
+  return typeof data?.text === 'string' ? data.text.trim() : '';
 }

@@ -210,7 +210,7 @@ export function SettingsPage() {
             </div>
             <div className="flex justify-between">
               <span>Translation Engine</span>
-              <span className="font-medium">Google Translate</span>
+              <span className="font-medium">Google Translate + MyMemory</span>
             </div>
             <div className="flex justify-between">
               <span>OCR Engine</span>
@@ -218,7 +218,7 @@ export function SettingsPage() {
             </div>
             <div className="flex justify-between">
               <span>AI Assistant</span>
-              <span className="font-medium">OpenAI GPT-4o-mini</span>
+              <span className="font-medium">Pollinations AI + OpenAI</span>
             </div>
           </div>
         </Section>

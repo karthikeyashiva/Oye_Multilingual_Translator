@@ -25,6 +25,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 }
 
 export async function shareContent(title: string, text: string): Promise<boolean> {
+  if (!text) return false;
   if (navigator.share) {
     try {
       await navigator.share({ title, text });

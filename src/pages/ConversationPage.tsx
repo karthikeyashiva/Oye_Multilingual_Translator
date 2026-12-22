@@ -35,7 +35,7 @@ export function ConversationPage() {
   const [inputText, setInputText] = useState('');
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
   const [loading, setLoading] = useState(false);
-  const [sessionId] = useState(() => generateId());
+  const [sessionId, setSessionId] = useState(() => generateId());
   const [pastSessions, setPastSessions] = useState<ConversationSession[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -113,9 +113,11 @@ export function ConversationPage() {
   const handleClear = () => {
     setMessages([]);
     setInputText('');
+    setSessionId(generateId());
   };
 
   const handleLoadSession = (session: ConversationSession) => {
+    setSessionId(session.id);
     setMessages(session.messages);
     setPersonALang(session.personALang);
     setPersonBLang(session.personBLang);

@@ -24,7 +24,7 @@
 - Vite
 - Tailwind CSS
 - Supabase Edge Functions
-- Google Translate endpoint
+- Google Translate endpoint with MyMemory fallback
 - Tesseract.js
 - PDF.js
 - Mammoth
@@ -85,10 +85,22 @@ supabase link --project-ref your-project-ref
 supabase functions deploy ai-assistant --no-verify-jwt
 ```
 
-The function uses Pollinations AI by default and requires no provider API key. To enable the optional OpenAI fallback:
+The function uses Pollinations AI by default and requires no provider API key. To enable the optional OpenAI chat fallback and uploaded/recorded audio transcription:
 
 ```bash
 supabase secrets set OPENAI_API_KEY=your_openai_api_key
+```
+
+For higher Pollinations reliability, add a Pollinations API key to the browser environment:
+
+```env
+VITE_POLLINATIONS_API_KEY=your_pollinations_api_key
+```
+
+For server-side requests, set the same provider key in Supabase:
+
+```bash
+supabase secrets set POLLINATIONS_API_KEY=your_pollinations_api_key
 ```
 
 If Supabase variables are not configured, text translation and browser-based OCR/document features can still run, while the AI Assistant will be unavailable.

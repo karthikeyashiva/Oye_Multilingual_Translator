@@ -164,12 +164,17 @@ export function TranslatorPage() {
 
   const handleAddFavourite = () => {
     if (!translatedText) return;
-    addFavourite({
+    const favourite = addFavourite({
       originalText: inputText,
       translatedText,
       sourceLang: detectedLang || sourceLang,
       targetLang,
     });
+    if (favourite) {
+      setFavouriteIds((previous) =>
+        new Set(previous).add(`${detectedLang || sourceLang}:${targetLang}:${inputText}`)
+      );
+    }
     showToast('success', 'Added to favourites.');
   };
 
